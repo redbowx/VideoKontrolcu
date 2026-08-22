@@ -12,7 +12,7 @@ public static class Installer
     public const string AppKeyName = "VideoKontrolcu";
     public const string ExeName = "VideoKontrolcu.exe";
     public const string UninstallExeName = "Kaldır.exe";
-    public const string Version = "1.0.15";
+    public const string Version = "1.0.16";
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string UninstallKey =

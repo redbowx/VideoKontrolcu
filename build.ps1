@@ -21,7 +21,7 @@ $setupPublish = Join-Path $root 'build\setup'
 $payloadZip   = Join-Path $root 'src\Setup\payload.zip'
 $dist         = Join-Path $root 'dist'
 
-$version = '1.0.15'
+$version = '1.0.16'
 
 function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
 

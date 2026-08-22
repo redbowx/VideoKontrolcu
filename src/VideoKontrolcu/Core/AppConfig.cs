@@ -45,6 +45,15 @@ public sealed class AppConfig
     /// <summary>Sorun giderme icin her tus olayini gunluge yazar.</summary>
     public bool VerboseLog { get; set; }
 
+    /// <summary>
+    /// Acilista GitHub Releases'ten yeni surum olup olmadigina bak.
+    /// Kapaliysa program disari cikis yapmaz; tepsi menusunden elle denetlenebilir.
+    /// </summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>Son basarili/denenen otomatik denetimin UTC zamani.</summary>
+    public DateTime? LastUpdateCheckUtc { get; set; }
+
     // --- Sarma ---
     public KeyBinding SeekBackwardKey { get; set; } = new(Keys.Left);
     public double SeekBackwardSeconds { get; set; } = 5;
@@ -90,7 +99,11 @@ public sealed class AppConfig
     public double VolumeOsdSeconds { get; set; } = 3;
 
     // --- Hedef uygulamalar ---
-    /// <summary>Yalnizca asagidaki uygulamalar on plandayken calis.</summary>
+    /// <summary>
+    /// Sarma ve duraklatma her zaman yalnizca listedeki oynaticilarda yutulur
+    /// (yazarken bosluk/oklar calissin diye). Bu kutu kapaliysa ses kisayollari
+    /// her uygulamada da calisir.
+    /// </summary>
     public bool OnlyInTargetApps { get; set; } = true;
 
     public List<string> TargetProcesses { get; set; } = new()
@@ -176,10 +189,12 @@ public sealed class AppConfig
         return copy;
     }
 
-    /// <summary>Verilen surec adi hedef listesinde mi.</summary>
-    public bool IsTargetProcess(string processName)
+    /// <summary>
+    /// Surec adi oynatici listesinde mi. OnlyInTargetApps kapali olsa da listeye bakar;
+    /// duraklatma/sarma tuslari listedekilerin disinda asla yutulmaz.
+    /// </summary>
+    public bool IsListedTarget(string processName)
     {
-        if (!OnlyInTargetApps) return true;
         if (string.IsNullOrEmpty(processName)) return false;
 
         var bare = Path.GetFileNameWithoutExtension(processName);
@@ -192,4 +207,7 @@ public sealed class AppConfig
         }
         return false;
     }
+
+    /// <summary>Listedeki oynatici mi. Eski cagri adi; her zaman listeye bakar.</summary>
+    public bool IsTargetProcess(string processName) => IsListedTarget(processName);
 }

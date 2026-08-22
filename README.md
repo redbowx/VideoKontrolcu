@@ -73,8 +73,10 @@ Bunu kullanacaksanız ses kısayolunu **değiştiricili** seçin (ör. `Ctrl + Y
 aksi halde düz ok tuşları hiçbir uygulamaya ulaşmaz ve listelerde/metinde gezemezsiniz.
 Program kaydederken bu durumu zaten uyarır.
 
-Kısayollar yalnızca listedeki oynatıcılar ön plandayken çalışır; diğer uygulamalarda ok
-tuşlarınız normal davranır. Varsayılan liste:
+Duraklatma (boşluk) ve sarma tuşları, “yalnızca listedeki uygulamalar” kutusu kapalı
+olsa bile **yalnızca listedeki oynatıcılarda** yutulur; başka yerde yazı yazabilirsiniz.
+Kutu kapalıysa (veya **Ses kısayolları her uygulamada çalışsın** açıksa) ses tuşları
+oynatıcı dışında da çalışır. Varsayılan liste:
 
 ```
 Video.UI.exe               Filmler ve TV
@@ -87,15 +89,20 @@ Başka bir oynatıcı (VLC, MPC-HC vb.) eklemek için süreç adını listeye ya
 
 ## Kurulum
 
-`dist\VideoKontrolcu-Kurulum-1.0.15.exe` dosyasını çalıştırın. Yönetici yetkisi istemez;
+`dist\VideoKontrolcu-Kurulum-1.0.16.exe` dosyasını çalıştırın. Yönetici yetkisi istemez;
 `%LOCALAPPDATA%\Programs\VideoKontrolcu` klasörüne kurar.
 
-Kurmadan denemek isterseniz `dist\VideoKontrolcu-Tasinabilir-1.0.15.exe` dosyasını doğrudan
+Kurmadan denemek isterseniz `dist\VideoKontrolcu-Tasinabilir-1.0.16.exe` dosyasını doğrudan
 çalıştırabilirsiniz. Hedef bilgisayarda .NET kurulu olması gerekmez.
 
 > **Program çalıştığında pencere açılmaz** — doğrudan bildirim alanına yerleşir. İlk
 > çalıştırmada bunu hatırlatan bir bildirim gösterilir. Zaten çalışırken exe'ye tekrar
 > çift tıklarsanız yeni bir kopya açılmaz; çalışan kopyanın Ayarlar penceresi açılır.
+
+Ayarlardaki **Açılışta GitHub'dan yeni sürüm denetle** kutusu açıksa program günde bir
+kez `releases/latest` adresine bakar. Daha yeni bir sürüm varsa tepside haber verir;
+bildirime tıklayınca indirme sayfası açılır. Tepsi menüsündeki **Güncelleme denetle**
+veya Ayarlar'daki **Şimdi denetle** hemen bakar.
 
 Kaldırmak için: Ayarlar penceresindeki **Programı kaldır...**, kurulum klasöründeki
 **Kaldır.exe**, veya **Ayarlar > Uygulamalar > Video Kontrolcü > Kaldır**.
@@ -141,6 +148,7 @@ src/VideoKontrolcu/
   Core/ControlService.cs        tuş -> eylem eşlemesi
   Core/ActionWorker.cs          MTA arka plan iş kuyruğu
   Core/AppConfig.cs             JSON ayarlar
+  Core/UpdateChecker.cs         GitHub Releases güncelleme denetimi
   Core/SingleInstance.cs        tek örnek + ikinci örneği yönlendirme
   Core/StartupManager.cs        Windows ile başlatma (HKCU Run)
   Core/Uninstaller.cs           --uninstall ile kaldırma

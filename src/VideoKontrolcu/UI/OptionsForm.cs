@@ -27,6 +27,19 @@ public sealed class OptionsForm : Form
     private readonly CheckBox _startup = new() { Text = "Windows ile birlikte başlat", AutoSize = true };
     private readonly CheckBox _notify = new() { Text = "Sorun oluştuğunda bildirim göster", AutoSize = true };
     private readonly CheckBox _verbose = new() { Text = "Ayrıntılı günlük tut (sorun giderme)", AutoSize = true };
+    private readonly CheckBox _checkUpdates = new()
+    {
+        Text = "Açılışta GitHub'dan yeni sürüm denetle (günde en fazla bir kez)",
+        AutoSize = true
+    };
+    private readonly Button _checkNow = new()
+    {
+        Text = "Şimdi denetle",
+        Width = 140,
+        Height = 26,
+        Anchor = AnchorStyles.Left,
+        Margin = new Padding(0, 0, 0, 0)
+    };
     private readonly CheckBox _volumeEverywhere = new()
     {
         Text = "Ses kısayolları her uygulamada çalışsın (oynatıcı ön planda olmasa da)",
@@ -38,7 +51,11 @@ public sealed class OptionsForm : Form
         AutoSize = true
     };
     private readonly NumericUpDown _osdSeconds = OsdSecondsBox();
-    private readonly CheckBox _onlyTargets = new() { Text = "Yalnızca aşağıdaki uygulamalar ön plandayken çalış", AutoSize = true };
+    private readonly CheckBox _onlyTargets = new()
+    {
+        Text = "Yalnızca aşağıdaki uygulamalar ön plandayken çalış",
+        AutoSize = true
+    };
     private readonly TextBox _processes = new()
     {
         Multiline = true,
@@ -66,7 +83,7 @@ public sealed class OptionsForm : Form
         ShowInTaskbar = true;
         AutoScaleMode = AutoScaleMode.Font;
         Font = new Font("Segoe UI", 9f);
-        ClientSize = new Size(584, 990);
+        ClientSize = new Size(584, 1040);
         AutoScroll = false;
         KeyPreview = false;
 
@@ -297,11 +314,13 @@ public sealed class OptionsForm : Form
     {
         var t = Rows(1);
         t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        t.RowCount = 7;
+        t.RowCount = 9;
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
         t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -310,18 +329,39 @@ public sealed class OptionsForm : Form
         t.Controls.Add(_startup, 0, 1);
         t.Controls.Add(_notify, 0, 2);
         t.Controls.Add(_verbose, 0, 3);
-        t.Controls.Add(_onlyTargets, 0, 4);
+        t.Controls.Add(_checkUpdates, 0, 4);
+
+        var checkRow = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.LeftToRight,
+            AutoSize = true,
+            WrapContents = false,
+            Margin = new Padding(0),
+            Anchor = AnchorStyles.Left
+        };
+        _checkNow.Click += OnCheckNowClick;
+        checkRow.Controls.Add(_checkNow);
+        checkRow.Controls.Add(new Label
+        {
+            Text = "Kurulu sürüm: " + UpdateChecker.CurrentVersionString,
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Margin = new Padding(10, 6, 0, 0)
+        });
+        t.Controls.Add(checkRow, 0, 5);
+
+        t.Controls.Add(_onlyTargets, 0, 6);
         t.Controls.Add(new Label
         {
             Text = "Uygulama listesi (her satıra bir süreç adı):",
             AutoSize = true,
             ForeColor = SystemColors.GrayText
-        }, 0, 5);
-        t.Controls.Add(_processes, 0, 6);
+        }, 0, 7);
+        t.Controls.Add(_processes, 0, 8);
 
         _onlyTargets.CheckedChanged += (_, _) => _processes.Enabled = _onlyTargets.Checked;
 
-        return Group("Uygulama", t, 256);
+        return Group("Uygulama", t, 318);
     }
 
     private static Control BuildHint()
@@ -329,15 +369,15 @@ public sealed class OptionsForm : Form
         return new Label
         {
             Width = GroupWidth,
-            Height = 70,
+            Height = 86,
             ForeColor = SystemColors.GrayText,
             Margin = new Padding(2, 0, 0, 6),
             Text = "İpucu: Bir kısayol kutusuna tıklayıp istediğiniz tuşa basın. "
                  + "Atamayı kaldırmak için Delete tuşunu kullanın.\r\n"
-                 + "Kısayollar yalnızca listedeki oynatıcılar ön plandayken çalışır; "
-                 + "diğer uygulamalarda tuşlarınız normal davranır.\r\n"
-                 + "Ses kısayollarını her yerde kullanacaksanız, çakışmaması için "
-                 + "değiştiricili bir kısayol seçin (ör. Ctrl + Yukarı Ok)."
+                 + "Duraklatma (boşluk) ve sarma, üstteki kutu kapalı olsa bile yalnızca "
+                 + "listedeki oynatıcılarda yutulur; başka yerde yazı yazabilirsiniz.\r\n"
+                 + "Kutu kapalıysa ses kısayolları her uygulamada çalışır. "
+                 + "Çakışmaması için değiştiricili bir kısayol seçin (ör. Ctrl + Yukarı Ok)."
         };
     }
 
@@ -473,6 +513,7 @@ public sealed class OptionsForm : Form
         _startup.Checked = _config.RunAtStartup;
         _notify.Checked = _config.ShowNotifications;
         _verbose.Checked = _config.VerboseLog;
+        _checkUpdates.Checked = _config.CheckForUpdates;
         _onlyTargets.Checked = _config.OnlyInTargetApps;
         _processes.Lines = _config.TargetProcesses.ToArray();
         _processes.Enabled = _onlyTargets.Checked;
@@ -508,6 +549,7 @@ public sealed class OptionsForm : Form
         _config.RunAtStartup = _startup.Checked;
         _config.ShowNotifications = _notify.Checked;
         _config.VerboseLog = _verbose.Checked;
+        _config.CheckForUpdates = _checkUpdates.Checked;
         _config.OnlyInTargetApps = _onlyTargets.Checked;
 
         _config.TargetProcesses = _processes.Lines
@@ -523,7 +565,7 @@ public sealed class OptionsForm : Form
     /// </summary>
     private bool ConfirmGlobalVolumeKeys()
     {
-        if (!_config.VolumeKeysEverywhere) return true;
+        if (!_config.VolumeKeysEverywhere && _config.OnlyInTargetApps) return true;
 
         var plain = new List<string>();
         void Check(KeyBinding b)
@@ -573,5 +615,54 @@ public sealed class OptionsForm : Form
         };
         dialog.Controls.Add(text);
         dialog.ShowDialog(this);
+    }
+
+    private async void OnCheckNowClick(object? sender, EventArgs e)
+    {
+        _checkNow.Enabled = false;
+        try
+        {
+            var result = await UpdateChecker.CheckAsync();
+            ShowUpdateDialog(result);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Güncelleme denetlenemedi:\r\n" + ex.Message,
+                "Video Kontrolcü", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _checkNow.Enabled = true;
+        }
+    }
+
+    private void ShowUpdateDialog(UpdateCheckResult result)
+    {
+        if (!result.Succeeded)
+        {
+            MessageBox.Show(this,
+                "GitHub'a ulaşılamadı:\r\n" + (result.Error ?? "Bilinmeyen hata."),
+                "Video Kontrolcü", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (result.UpdateAvailable)
+        {
+            var answer = MessageBox.Show(this,
+                $"Yeni sürüm var: {result.Latest}\r\n"
+                + $"Kurulu sürüm: {result.Current}\r\n\r\n"
+                + "İndirme sayfası açılsın mı?",
+                "Video Kontrolcü", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (answer == DialogResult.Yes)
+                UpdateChecker.OpenUrl(result.OpenUrl);
+            return;
+        }
+
+        MessageBox.Show(this,
+            $"Kurulu sürüm güncel ({result.Current})."
+            + (result.Latest is null
+                ? ""
+                : $"\r\nGitHub'daki son sürüm: {result.Latest}"),
+            "Video Kontrolcü", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 }

@@ -16,9 +16,9 @@
     <Platforms>AnyCPU</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>1.0.15</Version>
-    <FileVersion>1.0.15.0</FileVersion>
-    <AssemblyVersion>1.0.15.0</AssemblyVersion>
+    <Version>1.0.16</Version>
+    <FileVersion>1.0.16.0</FileVersion>
+    <AssemblyVersion>1.0.16.0</AssemblyVersion>
     <Product>Video Kontrolcu</Product>
     <Company>Video Kontrolcu</Company>
     <AssemblyTitle>Video Kontrolcu</AssemblyTitle>

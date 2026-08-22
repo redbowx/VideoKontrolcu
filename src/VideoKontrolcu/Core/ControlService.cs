@@ -94,17 +94,18 @@ public sealed class ControlService : IDisposable
         if (!cfg.Active) return false;
 
         var fg = ForegroundApp.Get();
-        bool isTarget = fg.IsValid && cfg.IsTargetProcess(fg.ProcessName);
+        bool isListed = fg.IsValid && cfg.IsListedTarget(fg.ProcessName);
 
-        if (!isTarget)
+        if (!isListed)
         {
             // Gunluge tus kodu yazilmaz: hedef disi uygulamalarda kullanici metin yaziyor
             // olabilir. Yalnizca on plandaki uygulamanin degistigi bir kez not edilir.
             NoteForeground(fg.IsValid ? fg.ProcessName : "(cozulemedi)");
 
-            // Ses kisayollari istege bagli olarak her yerde calisir; oynatici on planda
-            // olmadigi icin ses sistem ana seviyesine uygulanir.
-            if (cfg.VolumeKeysEverywhere && HandleVolumeKeys(cfg, e, processId: 0))
+            // Sarma ve duraklatma (bosluk) listedekilerin disinda asla yutulmaz.
+            // Ses, kutu kapaliysa veya VolumeKeysEverywhere aciksa her yerde calisir.
+            bool volumeEverywhere = cfg.VolumeKeysEverywhere || !cfg.OnlyInTargetApps;
+            if (volumeEverywhere && HandleVolumeKeys(cfg, e, processId: 0))
                 return true;
 
             return false;
