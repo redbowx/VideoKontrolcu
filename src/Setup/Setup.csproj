@@ -13,7 +13,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>1.0.16</Version>
+    <Version>1.0.19</Version>
     <Product>Video Kontrolcu Kurulum</Product>
     <AssemblyTitle>Video Kontrolcu Kurulum</AssemblyTitle>
     <NoWarn>WFO0003</NoWarn>

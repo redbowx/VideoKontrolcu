@@ -7,16 +7,21 @@
 
     Onkosul:
       - GitHub CLI (gh) kurulu ve `gh auth login` yapilmis
+      - VirusTotal API anahtari: proje klasorunde virustotal.key veya
+        ortam degiskeni VIRUSTOTAL_API_KEY
       - Bu klasor bir git deposu ve origin GitHub'a bakiyor
       - dist\VideoKontrolcu-Kurulum-<surum>.exe mevcut (once build.ps1)
 
     Kullanim:
+      Cift tikla:  publish.cmd
       powershell -ExecutionPolicy Bypass -File publish.ps1
       powershell -ExecutionPolicy Bypass -File publish.ps1 -Build
+      powershell -ExecutionPolicy Bypass -File publish.ps1 -SkipVirusTotal
 #>
 
 param(
-    [switch]$Build
+    [switch]$Build,
+    [switch]$SkipVirusTotal
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,6 +29,133 @@ $root = $PSScriptRoot
 if (-not $root) { $root = (Get-Location).Path }
 
 function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
+
+function Get-VirusTotalApiKey {
+    $file = Join-Path $root 'virustotal.key'
+    if (Test-Path -LiteralPath $file) {
+        $raw = (Get-Content -LiteralPath $file -Raw).Trim()
+        if ($raw) { return $raw }
+    }
+    foreach ($name in @('VIRUSTOTAL_API_KEY', 'VT_API_KEY')) {
+        $v = [Environment]::GetEnvironmentVariable($name, 'Process')
+        if (-not $v) { $v = [Environment]::GetEnvironmentVariable($name, 'User') }
+        if ($v) { return $v.Trim() }
+    }
+    return $null
+}
+
+function Invoke-VtGet([string]$ApiKey, [string]$Url) {
+    $json = & curl.exe -sS --max-time 60 -H "x-apikey: $ApiKey" -H "accept: application/json" $Url
+    if ($LASTEXITCODE -ne 0) { throw "VirusTotal istegi basarisiz: $Url" }
+    return $json | ConvertFrom-Json
+}
+
+function Submit-VtFile([string]$ApiKey, [string]$Path) {
+    $sizeMb = [math]::Round((Get-Item -LiteralPath $Path).Length / 1MB, 1)
+    $uploadUrl = 'https://www.virustotal.com/api/v3/files'
+    if ($sizeMb -ge 32) {
+        $u = Invoke-VtGet $ApiKey 'https://www.virustotal.com/api/v3/files/upload_url'
+        $uploadUrl = [string]$u.data
+        if (-not $uploadUrl) { throw 'VirusTotal buyuk dosya adresi alinamadi.' }
+    }
+
+    Write-Host "    yukleniyor ($sizeMb MB): $(Split-Path $Path -Leaf)"
+    $json = & curl.exe -sS --max-time 600 -H "x-apikey: $ApiKey" -H "accept: application/json" `
+        -F "file=@$Path" $uploadUrl
+    if ($LASTEXITCODE -ne 0) { throw "VirusTotal dosya yukleme hatasi: $Path" }
+    $res = $json | ConvertFrom-Json
+    $id = [string]$res.data.id
+    if (-not $id) { throw "VirusTotal analiz kimligi yok. Yanit: $json" }
+    return $id
+}
+
+function Wait-VtAnalysis([string]$ApiKey, [string]$AnalysisId) {
+    $url = "https://www.virustotal.com/api/v3/analyses/$AnalysisId"
+    $deadline = [DateTime]::UtcNow.AddMinutes(8)
+    do {
+        Start-Sleep -Seconds 20
+        $r = Invoke-VtGet $ApiKey $url
+        $status = [string]$r.data.attributes.status
+        Write-Host "    tarama: $status"
+        if ($status -eq 'completed') { return $r }
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "VirusTotal taramasi zaman asimina ugradi ($AnalysisId)."
+}
+
+function Get-VtFileReport([string]$ApiKey, [string]$Sha256) {
+    $json = & curl.exe -sS --max-time 60 -H "x-apikey: $ApiKey" -H "accept: application/json" `
+        "https://www.virustotal.com/api/v3/files/$Sha256"
+    if ($LASTEXITCODE -ne 0) { return $null }
+    $obj = $json | ConvertFrom-Json
+    if ($obj.error) { return $null }
+    if (-not $obj.data) { return $null }
+    return $obj
+}
+
+function Scan-VirusTotalFile([string]$ApiKey, [string]$Path) {
+    $sha = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    $name = Split-Path $Path -Leaf
+    $gui = "https://www.virustotal.com/gui/file/$sha"
+
+    $existing = Get-VtFileReport $ApiKey $sha
+
+    if ($existing -and $existing.data) {
+        Write-Host "    VT'de kayit var, yeniden yuklenmiyor: $name"
+    }
+    else {
+        $analysisId = Submit-VtFile $ApiKey $Path
+        Wait-VtAnalysis $ApiKey $analysisId | Out-Null
+        Start-Sleep -Seconds 8
+        $existing = Get-VtFileReport $ApiKey $sha
+    }
+
+    $stats = $existing.data.attributes.last_analysis_stats
+    $mal = [int]$stats.malicious
+    $sus = [int]$stats.suspicious
+    $und = [int]$stats.undetected
+    $harm = [int]$stats.harmless
+    $engines = $mal + $sus + $und + $harm
+    return [pscustomobject]@{
+        Name       = $name
+        Sha256     = $sha
+        Malicious  = $mal
+        Suspicious = $sus
+        Engines    = $engines
+        Url        = $gui
+        Summary    = "$mal / $engines tespit"
+    }
+}
+
+function New-ReleaseNotes([string]$Version, $VtReports) {
+    $nl = "`n"
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append("## Indirme$nl")
+    [void]$sb.Append("- Kurulum: ``VideoKontrolcu-Kurulum-$Version.exe``$nl")
+    [void]$sb.Append("- Tasinabilir: ``VideoKontrolcu-Tasinabilir-$Version.exe``$nl$nl")
+    [void]$sb.Append("Kurulum yonetici yetkisi istemez. Program tepsiye yerlesir; oynaticinin sure cubugunu acmaz.$nl$nl")
+    [void]$sb.Append("## Bu surum$nl")
+    [void]$sb.Append("- Spotify acikken sarma filme/videoya gider; tepside hangi oturum yazilir.$nl")
+    [void]$sb.Append("- Tam ekran oyunlarda (Steam/Epic/Xbox/Riot) kisayollar durur.$nl")
+    [void]$sb.Append("- Tam ekran tarayicida Windows medya oturumu varsa kendi sarma suresi ve ses.$nl")
+    [void]$sb.Append("- Yazi kutusundayken Space ve oklar yutulmaz.$nl")
+    [void]$sb.Append("- Yenilikler otomatik acilmaz; tepsi bildiriminden bakilir.$nl$nl")
+
+    if ($VtReports -and @($VtReports).Count -gt 0) {
+        [void]$sb.Append("## VirusTotal$nl$nl")
+        [void]$sb.Append("| Dosya | Sonuc | Rapor |$nl")
+        [void]$sb.Append("|---|---|---|$nl")
+        foreach ($r in $VtReports) {
+            [void]$sb.Append("| $($r.Name) | $($r.Summary) | [VirusTotal]($($r.Url)) |$nl")
+        }
+        [void]$sb.Append("$nlSHA-256:$nl")
+        foreach ($r in $VtReports) {
+            [void]$sb.Append("- ``$($r.Sha256)``  ($($r.Name))$nl")
+        }
+        [void]$sb.Append("$nl")
+    }
+
+    return $sb.ToString()
+}
 
 $buildScript = Join-Path $root 'build.ps1'
 if (-not (Test-Path $buildScript)) { throw "build.ps1 bulunamadi: $buildScript" }
@@ -77,10 +209,44 @@ try {
         }
     }
 
+    $vtReports = @()
+    if ($SkipVirusTotal) {
+        Step "VirusTotal atlandi (-SkipVirusTotal)"
+    }
+    else {
+        $vtKey = Get-VirusTotalApiKey
+        if (-not $vtKey) {
+            throw @"
+VirusTotal API anahtari yok. Her Release tarama sonucuyla yayinlanir.
+
+1) https://www.virustotal.com/gui/my-apikey adresinden ucretsiz anahtar alin
+2) Proje klasorune virustotal.key dosyasi koyup anahtari tek satira yazin
+   (bu dosya GitHub'a gitmez)
+
+Gecici atlamak icin: publish.ps1 -SkipVirusTotal
+"@
+        }
+
+        Step "VirusTotal taramasi"
+        $vtReports += Scan-VirusTotalFile $vtKey $setupExe
+        Start-Sleep -Seconds 16
+        $vtReports += Scan-VirusTotalFile $vtKey $portableExe
+        foreach ($r in $vtReports) {
+            Write-Host "    $($r.Name): $($r.Summary)  $($r.Url)"
+            if ($r.Malicious -gt 0 -or $r.Suspicious -gt 0) {
+                Write-Host "    UYARI: tespit var, Release yine de olusturulacak." -ForegroundColor Yellow
+            }
+        }
+    }
+
+    $notesPath = Join-Path $root "dist\release-notes-$version.md"
+    $notes = New-ReleaseNotes $version $vtReports
+    Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
+
     Step "Yeni Release yukleniyor ($tag)"
     gh release create $tag `
         --title "Video Kontrolcu $version" `
-        --notes "Kurulum: VideoKontrolcu-Kurulum-$version.exe`nTasinabilir: VideoKontrolcu-Tasinabilir-$version.exe" `
+        --notes-file $notesPath `
         --latest `
         $setupExe `
         $portableExe

@@ -12,7 +12,7 @@ public static class Installer
     public const string AppKeyName = "VideoKontrolcu";
     public const string ExeName = "VideoKontrolcu.exe";
     public const string UninstallExeName = "Kaldır.exe";
-    public const string Version = "1.0.16";
+    public const string Version = "1.0.19";
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string UninstallKey =
@@ -32,6 +32,31 @@ public static class Installer
     public static string UninstallExePath => Path.Combine(InstallDirectory, UninstallExeName);
 
     public static bool IsInstalled => File.Exists(TargetExePath);
+
+    /// <summary>
+    /// Uygulama ici guncelleme: mevcut baslangic/masaüstü kisayolunu korur.
+    /// Eski surecin dosyayi birakmasi icin kisa bekler, sonra kapatir.
+    /// </summary>
+    public static void InstallUpdate(IProgress<string> progress)
+    {
+        Thread.Sleep(800);
+        bool startup = IsStartWithWindowsEnabled();
+        bool desktop = File.Exists(DesktopShortcut);
+        Install(startup, desktop, progress);
+    }
+
+    private static bool IsStartWithWindowsEnabled()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return key?.GetValue(AppKeyName) is string value && value.Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     public static void Install(bool startWithWindows, bool desktopShortcut, IProgress<string> progress)
     {
@@ -194,13 +219,14 @@ public static class Installer
         try { File.Delete(path); } catch { }
     }
 
-    public static void LaunchApp()
+    public static void LaunchApp(bool showOptions = false)
     {
         try
         {
             Process.Start(new ProcessStartInfo
             {
                 FileName = TargetExePath,
+                Arguments = showOptions ? "--options" : "",
                 WorkingDirectory = InstallDirectory,
                 UseShellExecute = true
             });

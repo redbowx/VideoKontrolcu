@@ -39,10 +39,13 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             Log.Write("Yakalanmamis hata: " + e.ExceptionObject);
 
+        bool showOptions = args.Any(a => a.Equals("--options", StringComparison.OrdinalIgnoreCase)
+                                      || a.Equals("/options", StringComparison.OrdinalIgnoreCase));
+
         try
         {
             // Pencere acilmaz; uygulama dogrudan bildirim alaninda baslar.
-            Application.Run(new TrayApplicationContext());
+            Application.Run(new TrayApplicationContext(showOptions));
         }
         finally
         {

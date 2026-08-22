@@ -17,9 +17,13 @@ public sealed class TrayApplicationContext : ApplicationContext
     private AppConfig _config;
     private OptionsForm? _optionsForm;
     private readonly CancellationTokenSource _lifetime = new();
-    private string? _pendingUpdateUrl;
+    private UpdateCheckResult? _pendingUpdate;
+    private BalloonKind _balloonKind;
+    private readonly System.Windows.Forms.Timer _tooltipTimer;
 
-    public TrayApplicationContext()
+    private enum BalloonKind { None, Update, WhatsNew }
+
+    public TrayApplicationContext(bool showOptions = false)
     {
         // Ayar dosyasi henuz yoksa bu ilk calistirma demektir.
         bool firstRun = !File.Exists(AppConfig.ConfigPath);
@@ -49,6 +53,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             Font = new Font(SystemFonts.MenuFont ?? SystemFonts.DefaultFont, FontStyle.Bold)
         };
         var updateItem = new ToolStripMenuItem("Güncelleme denetle", null, (_, _) => CheckForUpdate(manual: true));
+        var whatsNewItem = new ToolStripMenuItem("Bu sürümde neler var", null, (_, _) => ShowWhatsNew());
         var exitItem = new ToolStripMenuItem("Kapat", null, (_, _) => ExitApplication());
 
         var menu = new ContextMenuStrip();
@@ -56,6 +61,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(_activeItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(updateItem);
+        menu.Items.Add(whatsNewItem);
         menu.Items.Add(exitItem);
 
         _notifyIcon = new NotifyIcon
@@ -67,16 +73,34 @@ public sealed class TrayApplicationContext : ApplicationContext
         _notifyIcon.DoubleClick += (_, _) => ShowOptions();
         _notifyIcon.BalloonTipClicked += (_, _) =>
         {
-            if (string.IsNullOrEmpty(_pendingUpdateUrl)) return;
-            UpdateChecker.OpenUrl(_pendingUpdateUrl);
+            if (_balloonKind == BalloonKind.WhatsNew)
+            {
+                _balloonKind = BalloonKind.None;
+                ShowWhatsNew();
+                return;
+            }
+            if (_balloonKind == BalloonKind.Update
+                && _pendingUpdate is { UpdateAvailable: true, Succeeded: true })
+            {
+                _balloonKind = BalloonKind.None;
+                BeginApplyUpdate(_pendingUpdate);
+            }
         };
         UpdateTooltip();
 
-        _service.Start();
-        Log.Write($"Uygulama basladi. Etkin={_config.Active}, ilkCalistirma={firstRun}");
+        _tooltipTimer = new System.Windows.Forms.Timer { Interval = 2500 };
+        _tooltipTimer.Tick += (_, _) => UpdateTooltip();
+        _tooltipTimer.Start();
 
-        // Program pencere acmadigi icin ilk calistirmada nerede oldugunu soyle.
-        if (firstRun) ShowStartupHint();
+        _service.Start();
+        Log.Write($"Uygulama basladi. Etkin={_config.Active}, ilkCalistirma={firstRun}, ayarlar={showOptions}");
+
+        if (showOptions)
+            _marshaler.BeginInvoke(ShowOptions);
+        else if (firstRun)
+            ShowStartupHint();
+        else
+            MaybeOfferWhatsNew();
 
         CheckForUpdate(manual: false);
     }
@@ -89,7 +113,8 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         try
         {
-            _pendingUpdateUrl = null;
+            _pendingUpdate = null;
+            _balloonKind = BalloonKind.None;
             _notifyIcon.BalloonTipTitle = "Video Kontrolcü çalışıyor";
             _notifyIcon.BalloonTipText =
                 "Program bildirim alanına yerleşti. Ayarlar için simgeye sağ tıklayın.";
@@ -140,18 +165,18 @@ public sealed class TrayApplicationContext : ApplicationContext
         {
             Log.Write("Guncelleme denetimi: " + result.Error);
             if (manual)
-                ShowBalloon("Güncelleme denetlenemedi", result.Error ?? "Bilinmeyen hata.", pendingUrl: null);
+                ShowBalloon("Güncelleme denetlenemedi", result.Error ?? "Bilinmeyen hata.", BalloonKind.None);
             return;
         }
 
         if (result.UpdateAvailable)
         {
-            _pendingUpdateUrl = result.OpenUrl;
+            _pendingUpdate = result;
             string latest = result.Latest ?? "?";
             ShowBalloon(
                 "Yeni sürüm var",
-                $"Video Kontrolcü {latest} yayında (kurulu: {result.Current}). İndirmek için bu bildirime tıklayın.",
-                pendingUrl: result.OpenUrl);
+                $"Video Kontrolcü {latest} yayında (kurulu: {result.Current}). Yüklemek için bu bildirime tıklayın.",
+                BalloonKind.Update);
             return;
         }
 
@@ -162,15 +187,16 @@ public sealed class TrayApplicationContext : ApplicationContext
                 "Güncelsiniz",
                 $"Kurulu sürüm {result.Current}"
                 + (result.Latest is null ? "." : $"; GitHub'daki son sürüm {result.Latest}."),
-                pendingUrl: null);
+                BalloonKind.None);
         }
     }
 
-    private void ShowBalloon(string title, string text, string? pendingUrl)
+    private void ShowBalloon(string title, string text, BalloonKind kind)
     {
         try
         {
-            _pendingUpdateUrl = pendingUrl;
+            _balloonKind = kind;
+            if (kind != BalloonKind.Update) _pendingUpdate = null;
             _notifyIcon.BalloonTipTitle = title;
             _notifyIcon.BalloonTipText = text;
             _notifyIcon.BalloonTipIcon = ToolTipIcon.Info;
@@ -180,6 +206,33 @@ public sealed class TrayApplicationContext : ApplicationContext
         {
             Log.Write("Bildirim gosterilemedi: " + ex.Message);
         }
+    }
+
+    private void MaybeOfferWhatsNew()
+    {
+        string current = UpdateChecker.CurrentVersionString;
+        if (string.Equals(_config.LastAnnouncedVersion, current, StringComparison.Ordinal))
+            return;
+
+        _config.LastAnnouncedVersion = current;
+        _config.Save();
+        ShowBalloon(
+            "Video Kontrolcü " + current,
+            "Yeniliklere bakmak ister misin? Bu bildirime tıkla — pencere kendiliğinden açılmaz.",
+            BalloonKind.WhatsNew);
+    }
+
+    private void ShowWhatsNew()
+    {
+        using var form = new WhatsNewForm();
+        form.ShowDialog();
+    }
+
+    private void BeginApplyUpdate(UpdateCheckResult result)
+    {
+        _pendingUpdate = null;
+        if (UpdateDownloadForm.Run(_optionsForm is { IsDisposed: false } ? _optionsForm : null, result))
+            ExitApplication();
     }
 
     private void SetActive(bool active)
@@ -195,7 +248,12 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         // NotifyIcon.Text 63 karakter ile sinirlidir.
         string state = _config.Active ? "etkin" : "duraklatıldı";
-        _notifyIcon.Text = "Video Kontrolcü — " + state;
+        string label = _service.Media.LastSessionLabel;
+        string text = string.IsNullOrEmpty(label)
+            ? "Video Kontrolcü — " + state
+            : "VK " + state + " · " + label;
+        if (text.Length > 63) text = text[..63];
+        try { _notifyIcon.Text = text; } catch { }
     }
 
     /// <summary>
@@ -220,7 +278,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _optionsForm = new OptionsForm(_config, _service);
         var result = _optionsForm.ShowDialog();
 
-        if (_optionsForm.UninstallRequested || result == DialogResult.Abort)
+        if (_optionsForm.UninstallRequested || _optionsForm.RestartForUpdate || result == DialogResult.Abort)
         {
             _optionsForm.Dispose();
             _optionsForm = null;
@@ -250,7 +308,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         if (!_config.ShowNotifications) return;
 
         // Bildirim UI is parcaciginda gosterilmeli.
-        void Show() => ShowBalloon("Video Kontrolcü", message, pendingUrl: null);
+        void Show() => ShowBalloon("Video Kontrolcü", message, BalloonKind.None);
 
         try
         {
@@ -269,6 +327,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         Log.Write("Uygulama kapatiliyor.");
         _lifetime.Cancel();
+        _tooltipTimer.Stop();
         _service.Stop();
         _service.Dispose();
         _notifyIcon.Visible = false;
@@ -280,6 +339,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         if (disposing)
         {
+            _tooltipTimer.Dispose();
             _lifetime.Cancel();
             _lifetime.Dispose();
             _service.Dispose();

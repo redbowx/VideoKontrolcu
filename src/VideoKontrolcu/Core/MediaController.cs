@@ -38,6 +38,9 @@ public sealed class MediaController
     /// </summary>
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(2);
 
+    /// <summary>Tepside gösterilecek son seçilen oturum (ör. Filmler ve TV).</summary>
+    public string LastSessionLabel { get; private set; } = "";
+
     /// <summary>Surec adindan medya oturumu kimligi (AUMID) icin ipucu.</summary>
     private static string? AumidHint(string processName) =>
         Path.GetFileNameWithoutExtension(processName).ToLowerInvariant() switch
@@ -91,7 +94,7 @@ public sealed class MediaController
         }
     }
 
-    private GlobalSystemMediaTransportControlsSession? PickSession(string processName)
+    private GlobalSystemMediaTransportControlsSession? PickSession(string processName, bool preferVideo)
     {
         EnsureInitialized();
         if (_manager is null) return null;
@@ -100,33 +103,91 @@ public sealed class MediaController
         {
             var sessions = _manager.GetSessions();
             var hint = AumidHint(processName);
+            GlobalSystemMediaTransportControlsSession? picked = null;
 
             if (hint is not null)
             {
                 foreach (var s in sessions)
                 {
                     if (s.SourceAppUserModelId?.Contains(hint, StringComparison.OrdinalIgnoreCase) == true)
-                        return s;
+                    {
+                        picked = s;
+                        break;
+                    }
                 }
             }
 
-            // Ipucu tutmadiysa calan oturumu tercih et.
-            foreach (var s in sessions)
+            if (picked is null && preferVideo)
             {
-                if (s.GetPlaybackInfo().PlaybackStatus ==
-                    GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
-                    return s;
+                picked = FirstMatching(sessions, playing: true, videoOnly: true)
+                      ?? FirstMatching(sessions, playing: false, videoOnly: true)
+                      ?? FirstMatching(sessions, playing: true, videoOnly: false);
             }
 
-            return _manager.GetCurrentSession() ?? (sessions.Count > 0 ? sessions[0] : null);
+            picked ??= FirstMatching(sessions, playing: true, videoOnly: false);
+            picked ??= _manager.GetCurrentSession();
+            picked ??= sessions.Count > 0 ? sessions[0] : null;
+
+            if (picked is not null)
+                LastSessionLabel = FriendlyAumid(picked.SourceAppUserModelId);
+            return picked;
         }
         catch (Exception ex)
         {
             Log.Write("Oturum secilemedi: " + ex.Message);
-            // Yonetici bayatlamis olabilir; bir sonraki cagrida yeniden kurulsun.
             _manager = null;
             return null;
         }
+    }
+
+    private GlobalSystemMediaTransportControlsSession? FirstMatching(
+        IEnumerable<GlobalSystemMediaTransportControlsSession> sessions, bool playing, bool videoOnly)
+    {
+        foreach (var s in sessions)
+        {
+            if (playing && s.GetPlaybackInfo().PlaybackStatus !=
+                GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                continue;
+            if (videoOnly && LooksLikeMusicAumid(s.SourceAppUserModelId)) continue;
+            return s;
+        }
+        return null;
+    }
+
+    private static bool LooksLikeMusicAumid(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return false;
+        return id.Contains("Spotify", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("iTunes", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("AppleMusic", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("AmazonMusic", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("Deezer", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("TIDAL", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("SoundCloud", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("Yandex.Music", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string FriendlyAumid(string? aumid)
+    {
+        if (string.IsNullOrEmpty(aumid)) return "medya";
+        if (aumid.Contains("ZuneVideo", StringComparison.OrdinalIgnoreCase)
+            || aumid.Contains("Video.UI", StringComparison.OrdinalIgnoreCase))
+            return "Filmler ve TV";
+        if (aumid.Contains("ZuneMusic", StringComparison.OrdinalIgnoreCase))
+            return "Media Player";
+        if (aumid.Contains("Spotify", StringComparison.OrdinalIgnoreCase)) return "Spotify";
+        if (aumid.Contains("Photos", StringComparison.OrdinalIgnoreCase)) return "Fotoğraflar";
+        if (aumid.Contains("Chrome", StringComparison.OrdinalIgnoreCase)) return "Chrome";
+        if (aumid.Contains("MSEdge", StringComparison.OrdinalIgnoreCase)
+            || aumid.Contains("MicrosoftEdge", StringComparison.OrdinalIgnoreCase))
+            return "Edge";
+        if (aumid.Contains("Firefox", StringComparison.OrdinalIgnoreCase)) return "Firefox";
+
+        int bang = aumid.LastIndexOf('!');
+        string tail = bang >= 0 && bang < aumid.Length - 1 ? aumid[(bang + 1)..] : aumid;
+        int lastDot = tail.LastIndexOf('.');
+        if (lastDot >= 0 && lastDot < tail.Length - 1) tail = tail[(lastDot + 1)..];
+        return tail.Length > 24 ? tail[..24] : tail;
     }
 
     /// <summary>Oynatma hizi sifir mi (yani bizim sessiz duraklatmamiz veya benzeri).</summary>
@@ -136,9 +197,9 @@ public sealed class MediaController
         return Math.Abs(rate) < 0.0001;
     }
 
-    public MediaResult Seek(string processName, TimeSpan delta)
+    public MediaResult Seek(string processName, TimeSpan delta, bool preferVideo = true)
     {
-        var session = PickSession(processName);
+        var session = PickSession(processName, preferVideo);
         if (session is null) return MediaResult.NoSession;
 
         try
@@ -203,9 +264,9 @@ public sealed class MediaController
     /// "duraklatildi" durumuna gecmez; oynatma hizi 0 yapilir. Oynatici kendini hala
     /// "oynatiyor" saydigi icin oynatma cubugunu ekrana getirmez.
     /// </summary>
-    public MediaResult TogglePlayPause(string processName, PauseMode mode)
+    public MediaResult TogglePlayPause(string processName, PauseMode mode, bool preferVideo = true)
     {
-        var session = PickSession(processName);
+        var session = PickSession(processName, preferVideo);
         if (session is null) return MediaResult.NoSession;
 
         try

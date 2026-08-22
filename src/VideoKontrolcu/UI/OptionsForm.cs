@@ -40,6 +40,26 @@ public sealed class OptionsForm : Form
         Anchor = AnchorStyles.Left,
         Margin = new Padding(0, 0, 0, 0)
     };
+    private readonly CheckBox _preferVideo = new()
+    {
+        Text = "Spotify açıkken sarmayı filme / videoya uygula (tepside hangi oturum yazılır)",
+        AutoSize = true
+    };
+    private readonly CheckBox _ignoreGames = new()
+    {
+        Text = "Oyun ekranında (tam ekran / Steam-Epic-Xbox-Riot) kısayolları durdur",
+        AutoSize = true
+    };
+    private readonly CheckBox _controlBrowser = new()
+    {
+        Text = "Tam ekran tarayıcıda (YouTube vb.) kendi sarma süremizi ve sesi kullan",
+        AutoSize = true
+    };
+    private readonly CheckBox _passText = new()
+    {
+        Text = "Yazı kutusundayken kısayolları yutma (Space ve oklar yazıya gitsin)",
+        AutoSize = true
+    };
     private readonly CheckBox _volumeEverywhere = new()
     {
         Text = "Ses kısayolları her uygulamada çalışsın (oynatıcı ön planda olmasa da)",
@@ -70,6 +90,9 @@ public sealed class OptionsForm : Form
     /// <summary>Kullanici programi kaldirdi; ana dongu cikmali.</summary>
     public bool UninstallRequested { get; private set; }
 
+    /// <summary>Guncelleme kurulumu baslatildi; uygulama cikmali.</summary>
+    public bool RestartForUpdate { get; private set; }
+
     public OptionsForm(AppConfig config, ControlService service)
     {
         _config = config.Clone();
@@ -83,7 +106,7 @@ public sealed class OptionsForm : Form
         ShowInTaskbar = true;
         AutoScaleMode = AutoScaleMode.Font;
         Font = new Font("Segoe UI", 9f);
-        ClientSize = new Size(584, 1040);
+        ClientSize = new Size(584, 1140);
         AutoScroll = false;
         KeyPreview = false;
 
@@ -91,6 +114,29 @@ public sealed class OptionsForm : Form
 
         BuildLayout();
         LoadFromConfig();
+        Load += (_, _) => FitToWorkingArea();
+    }
+
+    /// <summary>
+    /// Pencereyi gorev cubugunun ustundeki calisma alanina sigdirir; tasiyorsa icerik kayar,
+    /// Kaydet/Iptal cubugu her zaman gorunur kalir.
+    /// </summary>
+    private void FitToWorkingArea()
+    {
+        var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+        const int margin = 16;
+
+        int maxW = Math.Max(480, wa.Width - margin * 2);
+        int maxH = Math.Max(420, wa.Height - margin * 2);
+
+        int w = Math.Min(Width, maxW);
+        int h = Math.Min(Height, maxH);
+        Size = new Size(w, h);
+        MaximumSize = new Size(maxW, maxH);
+
+        StartPosition = FormStartPosition.Manual;
+        Left = wa.Left + Math.Max(0, (wa.Width - Width) / 2);
+        Top = wa.Top + Math.Max(0, (wa.Height - Height) / 2);
     }
 
     private static NumericUpDown NumBox(decimal min, decimal max, decimal step, int decimals) => new()
@@ -314,13 +360,17 @@ public sealed class OptionsForm : Form
     {
         var t = Rows(1);
         t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        t.RowCount = 9;
+        t.RowCount = 13;
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
         t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -349,19 +399,22 @@ public sealed class OptionsForm : Form
             Margin = new Padding(10, 6, 0, 0)
         });
         t.Controls.Add(checkRow, 0, 5);
-
-        t.Controls.Add(_onlyTargets, 0, 6);
+        t.Controls.Add(_preferVideo, 0, 6);
+        t.Controls.Add(_ignoreGames, 0, 7);
+        t.Controls.Add(_controlBrowser, 0, 8);
+        t.Controls.Add(_passText, 0, 9);
+        t.Controls.Add(_onlyTargets, 0, 10);
         t.Controls.Add(new Label
         {
             Text = "Uygulama listesi (her satıra bir süreç adı):",
             AutoSize = true,
             ForeColor = SystemColors.GrayText
-        }, 0, 7);
-        t.Controls.Add(_processes, 0, 8);
+        }, 0, 11);
+        t.Controls.Add(_processes, 0, 12);
 
         _onlyTargets.CheckedChanged += (_, _) => _processes.Enabled = _onlyTargets.Checked;
 
-        return Group("Uygulama", t, 318);
+        return Group("Uygulama", t, 470);
     }
 
     private static Control BuildHint()
@@ -499,6 +552,10 @@ public sealed class OptionsForm : Form
         _seekMode.SelectedIndex = _config.SeekMode == SeekMode.MediaSession ? 0 : 1;
         _pauseMode.SelectedIndex = _config.PauseMode == PauseMode.SilentRate ? 0 : 1;
         _volumeEverywhere.Checked = _config.VolumeKeysEverywhere;
+        _preferVideo.Checked = _config.PreferVideoSession;
+        _ignoreGames.Checked = _config.IgnoreGames;
+        _controlBrowser.Checked = _config.ControlBrowserMedia;
+        _passText.Checked = _config.PassThroughWhenTextFocused;
         _showVolumeOsd.Checked = _config.ShowVolumeOsd;
         _osdSeconds.Value = (decimal)_config.VolumeOsdSeconds;
         _osdSeconds.Enabled = _showVolumeOsd.Checked;
@@ -536,6 +593,10 @@ public sealed class OptionsForm : Form
         _config.SeekMode = _seekMode.SelectedIndex == 0 ? SeekMode.MediaSession : SeekMode.Passthrough;
         _config.PauseMode = _pauseMode.SelectedIndex == 0 ? PauseMode.SilentRate : PauseMode.MediaSession;
         _config.VolumeKeysEverywhere = _volumeEverywhere.Checked;
+        _config.PreferVideoSession = _preferVideo.Checked;
+        _config.IgnoreGames = _ignoreGames.Checked;
+        _config.ControlBrowserMedia = _controlBrowser.Checked;
+        _config.PassThroughWhenTextFocused = _passText.Checked;
         _config.ShowVolumeOsd = _showVolumeOsd.Checked;
         _config.VolumeOsdSeconds = (double)_osdSeconds.Value;
         _config.VolumeTarget = _volumeTarget.SelectedIndex switch
@@ -651,10 +712,17 @@ public sealed class OptionsForm : Form
             var answer = MessageBox.Show(this,
                 $"Yeni sürüm var: {result.Latest}\r\n"
                 + $"Kurulu sürüm: {result.Current}\r\n\r\n"
-                + "İndirme sayfası açılsın mı?",
+                + "Şimdi indirilip kurulsun mu? Tarayıcı açılmaz.",
                 "Video Kontrolcü", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if (answer == DialogResult.Yes)
-                UpdateChecker.OpenUrl(result.OpenUrl);
+            {
+                if (UpdateDownloadForm.Run(this, result))
+                {
+                    RestartForUpdate = true;
+                    DialogResult = DialogResult.Abort;
+                    Close();
+                }
+            }
             return;
         }
 

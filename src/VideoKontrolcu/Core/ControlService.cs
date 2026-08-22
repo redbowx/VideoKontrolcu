@@ -83,7 +83,7 @@ public sealed class ControlService : IDisposable
     {
         var fg = ForegroundApp.Get();
         string proc = fg.IsValid ? fg.ProcessName : string.Empty;
-        _worker.Post(() => _media.Seek(proc, TimeSpan.FromSeconds(seconds)));
+        _worker.Post(() => _media.Seek(proc, TimeSpan.FromSeconds(seconds), _config.PreferVideoSession));
     }
 
     // --------------------------------------------------------------- tus akisi
@@ -96,7 +96,18 @@ public sealed class ControlService : IDisposable
         var fg = ForegroundApp.Get();
         bool isListed = fg.IsValid && cfg.IsListedTarget(fg.ProcessName);
 
-        if (!isListed)
+        if (cfg.IgnoreGames && GameSurface.IsLikelyGame(fg, isListed))
+        {
+            NoteForeground(fg.IsValid ? fg.ProcessName : "(cozulemedi)");
+            return false;
+        }
+
+        bool browserFullscreen = cfg.ControlBrowserMedia
+            && fg.IsValid
+            && GameSurface.IsBrowser(fg.ProcessName)
+            && GameSurface.IsFullscreen(fg.Handle);
+
+        if (!isListed && !browserFullscreen)
         {
             // Gunluge tus kodu yazilmaz: hedef disi uygulamalarda kullanici metin yaziyor
             // olabilir. Yalnizca on plandaki uygulamanin degistigi bir kez not edilir.
@@ -114,13 +125,17 @@ public sealed class ControlService : IDisposable
         string proc = fg.ProcessName;
         uint pid = fg.ProcessId;
 
+        // Yazı kutusunda Space/oklar yazıya gitsin; tuş yutulmaz.
+        if (cfg.PassThroughWhenTextFocused && TextFocus.IsTextInput(fg.Handle))
+            return false;
+
         // --- geri sarma ---
         if (cfg.SeekBackwardKey.Matches(e.VirtualKey, e.Ctrl, e.Shift, e.Alt))
         {
             if (cfg.SeekMode == SeekMode.Passthrough) return false;
             double sec = cfg.SeekBackwardSeconds;
             Log.Debug($"geri sarma {sec}s ({proc})");
-            _worker.Post(() => RunSeek(proc, TimeSpan.FromSeconds(-sec)));
+            _worker.Post(() => RunSeek(proc, TimeSpan.FromSeconds(-sec), cfg.PreferVideoSession));
             return true;
         }
 
@@ -130,7 +145,7 @@ public sealed class ControlService : IDisposable
             if (cfg.SeekMode == SeekMode.Passthrough) return false;
             double sec = cfg.SeekForwardSeconds;
             Log.Debug($"ileri sarma {sec}s ({proc})");
-            _worker.Post(() => RunSeek(proc, TimeSpan.FromSeconds(sec)));
+            _worker.Post(() => RunSeek(proc, TimeSpan.FromSeconds(sec), cfg.PreferVideoSession));
             return true;
         }
 
@@ -140,7 +155,7 @@ public sealed class ControlService : IDisposable
             if (e.IsRepeat) return true; // basili tutmada tekrar tetikleme
             var mode = cfg.PauseMode;
             Log.Debug($"duraklat/devam ({proc}, yontem={mode})");
-            _worker.Post(() => RunPlayPause(proc, mode));
+            _worker.Post(() => RunPlayPause(proc, mode, cfg.PreferVideoSession));
             return true;
         }
 
@@ -200,9 +215,9 @@ public sealed class ControlService : IDisposable
 
     // ------------------------------------------------------------- eylemler
 
-    private void RunSeek(string processName, TimeSpan delta)
+    private void RunSeek(string processName, TimeSpan delta, bool preferVideo)
     {
-        var result = _media.Seek(processName, delta);
+        var result = _media.Seek(processName, delta, preferVideo);
         Log.Debug("sarma sonucu: " + result);
         switch (result)
         {
@@ -216,9 +231,9 @@ public sealed class ControlService : IDisposable
         }
     }
 
-    private void RunPlayPause(string processName, PauseMode mode)
+    private void RunPlayPause(string processName, PauseMode mode, bool preferVideo)
     {
-        var result = _media.TogglePlayPause(processName, mode);
+        var result = _media.TogglePlayPause(processName, mode, preferVideo);
         Log.Debug("duraklat/devam sonucu: " + result);
         if (result == MediaResult.NoSession)
             Warn("Etkin medya oturumu bulunamadı. Video oynatılıyor mu?");

@@ -9,6 +9,23 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+        // /update : uygulama ici guncelleme (kisayollari koru, arayuz yok).
+        if (args.Any(a => a.Equals("/update", StringComparison.OrdinalIgnoreCase)
+                       || a.Equals("--update", StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                Installer.InstallUpdate(progress: new Progress<string>(_ => { }));
+                Installer.LaunchApp();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Güncelleme başarısız: " + ex.Message,
+                    Installer.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            return;
+        }
+
         // /silent : arayuz gostermeden varsayilan seceneklerle kur.
         if (args.Any(a => a.Equals("/silent", StringComparison.OrdinalIgnoreCase)
                        || a.Equals("--silent", StringComparison.OrdinalIgnoreCase)))

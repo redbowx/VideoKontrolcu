@@ -16,6 +16,10 @@ public sealed class SetupForm : Form
     {
         Text = "Kurulum bitince programı çalıştır", Checked = true, AutoSize = true
     };
+    private readonly CheckBox _openSettings = new()
+    {
+        Text = "Kurulum bitince ayarlar penceresini aç", Checked = true, AutoSize = true
+    };
 
     private readonly Label _status = new()
     {
@@ -37,7 +41,7 @@ public sealed class SetupForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Font;
         Font = new Font("Segoe UI", 9f);
-        ClientSize = new Size(500, 384);
+        ClientSize = new Size(500, 412);
         BackColor = Color.White;
 
         try { Icon = LoadIcon(); } catch { }
@@ -131,13 +135,22 @@ public sealed class SetupForm : Form
         {
             FlowDirection = FlowDirection.TopDown,
             Dock = DockStyle.Top,
-            Height = 84,
+            Height = 112,
             WrapContents = false
         };
-        _startup.Margin = _desktop.Margin = _launch.Margin = new Padding(0, 0, 0, 8);
+        _startup.Margin = _desktop.Margin = _launch.Margin = _openSettings.Margin = new Padding(0, 0, 0, 8);
+        _openSettings.CheckedChanged += (_, _) =>
+        {
+            if (_openSettings.Checked) _launch.Checked = true;
+        };
+        _launch.CheckedChanged += (_, _) =>
+        {
+            if (!_launch.Checked) _openSettings.Checked = false;
+        };
         options.Controls.Add(_startup);
         options.Controls.Add(_desktop);
         options.Controls.Add(_launch);
+        options.Controls.Add(_openSettings);
 
         var statusHost = new Panel { Dock = DockStyle.Top, Height = 30 };
         statusHost.Controls.Add(_status);
@@ -184,7 +197,7 @@ public sealed class SetupForm : Form
 
         _install.Enabled = false;
         _close.Enabled = false;
-        _startup.Enabled = _desktop.Enabled = _launch.Enabled = false;
+        _startup.Enabled = _desktop.Enabled = _launch.Enabled = _openSettings.Enabled = false;
         _status.ForeColor = SystemColors.GrayText;
 
         bool startup = _startup.Checked;
@@ -202,7 +215,10 @@ public sealed class SetupForm : Form
             _install.Enabled = true;
             _close.Enabled = false;
 
-            if (_launch.Checked) Installer.LaunchApp();
+            if (_openSettings.Checked)
+                Installer.LaunchApp(showOptions: true);
+            else if (_launch.Checked)
+                Installer.LaunchApp();
         }
         catch (Exception ex)
         {
@@ -214,7 +230,7 @@ public sealed class SetupForm : Form
 
             _install.Enabled = true;
             _close.Enabled = true;
-            _startup.Enabled = _desktop.Enabled = _launch.Enabled = true;
+            _startup.Enabled = _desktop.Enabled = _launch.Enabled = _openSettings.Enabled = true;
         }
     }
 }

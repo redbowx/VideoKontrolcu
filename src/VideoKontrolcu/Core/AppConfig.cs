@@ -87,6 +87,28 @@ public sealed class AppConfig
     public bool VolumeKeysEverywhere { get; set; }
 
     /// <summary>
+    /// Spotify gibi müzik oturumu ile video aynı anda açıkken sarmayı videoya uygula.
+    /// </summary>
+    public bool PreferVideoSession { get; set; } = true;
+
+    /// <summary>Tam ekran / Steam-Epic oyunlarında kısayolları yutma.</summary>
+    public bool IgnoreGames { get; set; } = true;
+
+    /// <summary>
+    /// Tam ekran tarayıcıda (YouTube vb.) Windows medya oturumu varsa kendi sürelerimizle sar.
+    /// Pencereli sitede tuş yutulmaz (Gmail yazmayı bozmamak için).
+    /// </summary>
+    public bool ControlBrowserMedia { get; set; } = true;
+
+    /// <summary>
+    /// Odakta yazı kutusu varken kısayolları yutma; tuş uygulamaya gider.
+    /// </summary>
+    public bool PassThroughWhenTextFocused { get; set; } = true;
+
+    /// <summary>Yenilik bildiriminin son gösterildiği sürüm (otomatik pencere açılmaz).</summary>
+    public string? LastAnnouncedVersion { get; set; }
+
+    /// <summary>
     /// Sistem sesi degisince Windows'un yerlesik ses gostergesini (hoparlor cubugu) ac.
     /// Oynatici-oturum sesinde gostergesi yoktur; o yuzden yalnizca sistem seviyesi
     /// gercekten yazildiginda tetiklenir. Tus oynaticiya gonderilmez.
