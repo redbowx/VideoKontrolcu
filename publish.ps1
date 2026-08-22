@@ -29,7 +29,7 @@ $buildScript = Join-Path $root 'build.ps1'
 if (-not (Test-Path $buildScript)) { throw "build.ps1 bulunamadi: $buildScript" }
 
 $buildText = Get-Content -LiteralPath $buildScript -Raw
-if ($buildText -notmatch "(?m)^\$version = '([^']+)'") {
+if ($buildText -notmatch '(?m)^\$version = ''([^'']+)''') {
     throw "build.ps1 icinde surum satiri bulunamadi."
 }
 $version = $Matches[1]
