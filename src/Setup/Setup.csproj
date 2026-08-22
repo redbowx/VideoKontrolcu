@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>VideoKontrolcuSetup</RootNamespace>
+    <AssemblyName>VideoKontrolcu-Kurulum</AssemblyName>
+    <ApplicationIcon>..\VideoKontrolcu\Resources\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Version>1.0.15</Version>
+    <Product>Video Kontrolcu Kurulum</Product>
+    <AssemblyTitle>Video Kontrolcu Kurulum</AssemblyTitle>
+    <NoWarn>WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\VideoKontrolcu\Resources\app.ico" LogicalName="Setup.app.ico" />
+    <!-- payload.zip build.ps1 tarafindan yayin ciktisindan uretilir. -->
+    <EmbeddedResource Include="payload.zip" LogicalName="Setup.payload.zip" Condition="Exists('payload.zip')" />
+  </ItemGroup>
+
+</Project>

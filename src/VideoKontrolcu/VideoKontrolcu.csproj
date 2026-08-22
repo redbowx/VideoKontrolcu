@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>VideoKontrolcu</RootNamespace>
+    <AssemblyName>VideoKontrolcu</AssemblyName>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <Platforms>AnyCPU</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Version>1.0.15</Version>
+    <FileVersion>1.0.15.0</FileVersion>
+    <AssemblyVersion>1.0.15.0</AssemblyVersion>
+    <Product>Video Kontrolcu</Product>
+    <Company>Video Kontrolcu</Company>
+    <AssemblyTitle>Video Kontrolcu</AssemblyTitle>
+    <Description>Windows video oynaticilari icin OSD gostermeden ileri/geri sarma ve ses kontrolu.</Description>
+    <Copyright>Video Kontrolcu</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\app.ico" LogicalName="VideoKontrolcu.app.ico" />
+  </ItemGroup>
+
+</Project>
