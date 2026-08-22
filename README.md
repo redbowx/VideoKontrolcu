@@ -87,8 +87,6 @@ Başka bir oynatıcı (VLC, MPC-HC vb.) eklemek için süreç adını listeye ya
 
 ## Kurulum
 
-Yeni sürümü GitHub’a yüklemek için `YAYIN.md` dosyasına bakın.
-
 `dist\VideoKontrolcu-Kurulum-1.0.15.exe` dosyasını çalıştırın. Yönetici yetkisi istemez;
 `%LOCALAPPDATA%\Programs\VideoKontrolcu` klasörüne kurar.
 

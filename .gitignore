@@ -17,5 +17,7 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
-# Local tools / dumps
-tools/*.txt
+# Local / agent notes (not for GitHub)
+AGENTS.md
+CLAUDE.md
+YAYIN.md
