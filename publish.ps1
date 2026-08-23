@@ -17,6 +17,10 @@
       powershell -ExecutionPolicy Bypass -File publish.ps1
       powershell -ExecutionPolicy Bypass -File publish.ps1 -Build
       powershell -ExecutionPolicy Bypass -File publish.ps1 -SkipVirusTotal
+
+    VirusTotal: her Release notuna tablo + SHA-256 yazilir, ayni rapor
+    dist\VirusTotal-<surum>.md olarak Release ekine de konur.
+    Anahtar yoksa yayin durur (virustotal.key).
 #>
 
 param(
@@ -92,7 +96,7 @@ function Get-VtFileReport([string]$ApiKey, [string]$Sha256) {
     return $obj
 }
 
-function Scan-VirusTotalFile([string]$ApiKey, [string]$Path) {
+function Invoke-VirusTotalScan([string]$ApiKey, [string]$Path) {
     $sha = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
     $name = Split-Path $Path -Leaf
     $gui = "https://www.virustotal.com/gui/file/$sha"
@@ -126,6 +130,25 @@ function Scan-VirusTotalFile([string]$ApiKey, [string]$Path) {
     }
 }
 
+function Write-VirusTotalAsset([string]$Version, $VtReports) {
+    $nl = "`n"
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append("# VirusTotal — Video Kontrolcu $Version$nl$nl")
+    [void]$sb.Append("Tarama, GitHub Release yuklenmeden hemen once yapilir. Linkler VirusTotal'daki kalici rapordur.$nl$nl")
+    [void]$sb.Append("| Dosya | Zararli | Supheli | Motor | Rapor |$nl")
+    [void]$sb.Append("|---|---|---|---|---|$nl")
+    foreach ($r in @($VtReports)) {
+        [void]$sb.Append("| $($r.Name) | $($r.Malicious) | $($r.Suspicious) | $($r.Engines) | $($r.Url) |$nl")
+    }
+    [void]$sb.Append("$nl## SHA-256$nl$nl")
+    foreach ($r in @($VtReports)) {
+        [void]$sb.Append("- ``$($r.Sha256)`` — $($r.Name)$nl")
+    }
+    $path = Join-Path $root "dist\VirusTotal-$Version.md"
+    Set-Content -LiteralPath $path -Value $sb.ToString() -Encoding utf8
+    return $path
+}
+
 function New-ReleaseNotes([string]$Version, $VtReports) {
     $nl = "`n"
     $sb = New-Object System.Text.StringBuilder
@@ -142,16 +165,21 @@ function New-ReleaseNotes([string]$Version, $VtReports) {
 
     if ($VtReports -and @($VtReports).Count -gt 0) {
         [void]$sb.Append("## VirusTotal$nl$nl")
-        [void]$sb.Append("| Dosya | Sonuc | Rapor |$nl")
-        [void]$sb.Append("|---|---|---|$nl")
+        [void]$sb.Append("Kurulum ve tasinabilir dosya yayin oncesi tarandi. Ayrinti ``VirusTotal-$Version.md`` ekindedir.$nl$nl")
+        [void]$sb.Append("| Dosya | Zararli | Supheli | Motor | Rapor |$nl")
+        [void]$sb.Append("|---|---|---|---|---|$nl")
         foreach ($r in $VtReports) {
-            [void]$sb.Append("| $($r.Name) | $($r.Summary) | [VirusTotal]($($r.Url)) |$nl")
+            [void]$sb.Append("| $($r.Name) | $($r.Malicious) | $($r.Suspicious) | $($r.Engines) | [rapor]($($r.Url)) |$nl")
         }
         [void]$sb.Append("$nlSHA-256:$nl")
         foreach ($r in $VtReports) {
             [void]$sb.Append("- ``$($r.Sha256)``  ($($r.Name))$nl")
         }
         [void]$sb.Append("$nl")
+    }
+    else {
+        [void]$sb.Append("## VirusTotal$nl$nl")
+        [void]$sb.Append("Bu yayinda tarama atlandi (``-SkipVirusTotal``).$nl$nl")
     }
 
     return $sb.ToString()
@@ -190,6 +218,23 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
 gh auth status 2>$null
 if ($LASTEXITCODE -ne 0) { throw 'GitHub oturumu yok. Calistirin: gh auth login' }
 
+$vtReports = @()
+$vtKey = $null
+if (-not $SkipVirusTotal) {
+    $vtKey = Get-VirusTotalApiKey
+    if (-not $vtKey) {
+        throw @"
+VirusTotal API anahtari yok. Her Release tarama sonucuyla yayinlanir.
+
+1) https://www.virustotal.com/gui/my-apikey adresinden ucretsiz anahtar alin
+2) Proje klasorune virustotal.key dosyasi koyup anahtari tek satira yazin
+   (bu dosya GitHub'a gitmez)
+
+Gecici atlamak icin: publish.ps1 -SkipVirusTotal
+"@
+    }
+}
+
 Push-Location $root
 try {
     $remote = git remote get-url origin 2>$null
@@ -214,23 +259,10 @@ try {
         Step "VirusTotal atlandi (-SkipVirusTotal)"
     }
     else {
-        $vtKey = Get-VirusTotalApiKey
-        if (-not $vtKey) {
-            throw @"
-VirusTotal API anahtari yok. Her Release tarama sonucuyla yayinlanir.
-
-1) https://www.virustotal.com/gui/my-apikey adresinden ucretsiz anahtar alin
-2) Proje klasorune virustotal.key dosyasi koyup anahtari tek satira yazin
-   (bu dosya GitHub'a gitmez)
-
-Gecici atlamak icin: publish.ps1 -SkipVirusTotal
-"@
-        }
-
         Step "VirusTotal taramasi"
-        $vtReports += Scan-VirusTotalFile $vtKey $setupExe
+        $vtReports += Invoke-VirusTotalScan $vtKey $setupExe
         Start-Sleep -Seconds 16
-        $vtReports += Scan-VirusTotalFile $vtKey $portableExe
+        $vtReports += Invoke-VirusTotalScan $vtKey $portableExe
         foreach ($r in $vtReports) {
             Write-Host "    $($r.Name): $($r.Summary)  $($r.Url)"
             if ($r.Malicious -gt 0 -or $r.Suspicious -gt 0) {
@@ -243,13 +275,20 @@ Gecici atlamak icin: publish.ps1 -SkipVirusTotal
     $notes = New-ReleaseNotes $version $vtReports
     Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
 
+    $vtAsset = $null
+    if (@($vtReports).Count -gt 0) {
+        $vtAsset = Write-VirusTotalAsset $version $vtReports
+        Step "VirusTotal raporu: $vtAsset"
+    }
+
     Step "Yeni Release yukleniyor ($tag)"
+    $upload = @($setupExe, $portableExe)
+    if ($vtAsset) { $upload += $vtAsset }
     gh release create $tag `
         --title "Video Kontrolcu $version" `
         --notes-file $notesPath `
         --latest `
-        $setupExe `
-        $portableExe
+        @upload
     if ($LASTEXITCODE -ne 0) { throw 'Release olusturulamadi.' }
 
     $url = gh release view $tag --json url --jq .url

@@ -51,11 +51,26 @@ Kurmadan denemek için taşınabilir exe’yi açın.
 
 Kaldırma: Ayarlar → **Programı kaldır…**, kurulum klasöründeki **Kaldır.exe**, veya Windows Uygulamalar listesi.
 
+## “Virüs” uyarısı
+
+Program virüs değildir. Windows SmartScreen veya antivirüs (özellikle Avira / WithSecure tarzı `TR/ATRAPS.Gen`) uyarı verebilir.
+
+Neden: dosya **kod imzalı değil** (ücretli sertifika), kurulum kendi klasörüne exe yazar, film izlerken tuşu sistem genelinde yakalar. Ücretsiz tarayıcılar bunu sık sık “jenerik trojan” diye işaretler. VirusTotal’da 2/60 civarı kırmızı, onlarca motor temiz — bu tablo sahte pozitiftir, bulaşma değildir.
+
+Ne yapın:
+
+- Yalnızca bu deposunun [Releases](https://github.com/redbowx/VideoKontrolcu/releases/latest) sayfasından indirin; başka site / rastgele Telegram dosyası kullanmayın.
+- SmartScreen çıkarsa **Ek bilgi → Yine de çalıştır**. Kaynak GitHub’sa bu beklenen adımdır.
+- Antivirüs karantinaya alırsa istisna ekleyin: kurulum exe’si ve `%LOCALAPPDATA%\Programs\VideoKontrolcu`.
+- Şüphede Release notundaki SHA-256 ile indirdiğiniz dosyayı karşılaştırın; VirusTotal linki orada olur.
+
+Kaynak kod bu repoda açıktır; isterseniz `build.ps1` ile kendiniz derlersiniz.
+
 ## Güncelleme
 
 Ayarlarda GitHub denetimi açıksa program günde bir kez bakar. Yeni sürüm varsa onayınızla **tarayıcı açılmaz**: indirme çubuğu çıkar, bitince sessizce üzerine yazar.
 
-Her resmi sürüm VirusTotal’dan geçirilir; rapor linki Release notundadır.
+Yayında kurulum ve taşınabilir dosya VirusTotal’a gönderilir; tespit sayısı ve rapor linki Release notuna yazılır.
 
 ## Gizlilik
 
